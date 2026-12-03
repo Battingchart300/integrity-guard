@@ -1,0 +1,49 @@
+[package]
+name = "integrity-guard"
+version = "0.1.0"
+edition = "2021"
+authors = ["PTS6845"]
+license = "MIT"
+description = "Local read-only file integrity scanner"
+homepage = "https://battingchart300.github.io"
+
+[[bin]]
+name = "integrityguard"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+sha2 = "0.10"
+log = "0.4"
+tempfile = "3"
+
+[lints.rust]
+warnings = "deny"
+unsafe_code = "forbid"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+unwrap_in_result = "deny"
+arithmetic_side_effects = "deny"
+let_underscore_must_use = "deny"
+as_conversions = "deny"
+cast_possible_truncation = "deny"
+cast_possible_wrap = "deny"
+cast_sign_loss = "deny"
+cast_lossless = "warn"
+float_cmp = "deny"
+lossy_float_literal = "deny"
+allow_attributes_without_reason = "deny"
+pedantic = { level = "warn", priority = -1 }
+# No production lint suppressions permitted in v0.1.
+
+[profile.release]
+overflow-checks = true
