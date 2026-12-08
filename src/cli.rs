@@ -18,4 +18,25 @@ pub struct Cli {
 pub enum Command {
     /// Recursively scan a user-selected folder.
     Scan { folder: PathBuf },
+    /// Create or verify a reference snapshot.
+    Baseline {
+        #[command(subcommand)]
+        command: BaselineCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum BaselineCommand {
+    /// Create a new baseline outside the monitored folder.
+    Create {
+        folder: PathBuf,
+        #[arg(short = 'o', long)]
+        output: PathBuf,
+    },
+    /// Compare a folder with an existing baseline.
+    Verify {
+        folder: PathBuf,
+        #[arg(long)]
+        baseline: PathBuf,
+    },
 }

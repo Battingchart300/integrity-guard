@@ -1,5 +1,7 @@
 use clap::Parser;
-use integrity_guard::cli::{Cli, Command};
+use integrity_guard::baseline;
+use integrity_guard::cli::{BaselineCommand, Cli, Command};
+use integrity_guard::compare;
 use integrity_guard::scanner::{self, Notice};
 use log::Level;
 use std::env;
@@ -122,6 +124,139 @@ fn run_scan(folder: &Path) -> io::Result<u8> {
     }
 }
 
+// Baseline operations distinguish log failures from ordinary fatal errors.
+// The v0.1 scan path and its existing exit semantics remain unchanged.
+enum BaselineFailure {
+    Fatal(io::Error),
+    Log(io::Error),
+}
+
+impl From<io::Error> for BaselineFailure {
+    fn from(error: io::Error) -> Self {
+        Self::Fatal(error)
+    }
+}
+
+fn capture_logged(
+    root: &Path,
+    logger: &mut ScanLog,
+) -> Result<(baseline::Baseline, scanner::ScanSummary), BaselineFailure> {
+    let mut log_failed = false;
+    let result = baseline::capture(root, |notice| {
+        logger.notice(&notice).inspect_err(|_| log_failed = true)
+    });
+    match result {
+        Ok(snapshot) => Ok(snapshot),
+        Err(error) if log_failed => Err(BaselineFailure::Log(error)),
+        Err(error) => Err(BaselineFailure::Fatal(error)),
+    }
+}
+
+fn baseline_operation(
+    command: BaselineCommand,
+    root: &Path,
+    logger: &mut ScanLog,
+) -> Result<u8, BaselineFailure> {
+    // Load the existing baseline before scanning, or validate the output path.
+    let (path, old) = match command {
+        BaselineCommand::Create { output, .. } => {
+            let path = baseline::outside_path(root, &output)?;
+            (path, None)
+        }
+        BaselineCommand::Verify { baseline: path, .. } => {
+            let old = baseline::read(root, &path)?;
+            (path, Some(old))
+        }
+    };
+    let (current, summary) = capture_logged(root, logger)?;
+    logger
+        .write(
+            Level::Info,
+            &format!(
+                "Baseline scan: files={} errors={} skipped={}",
+                summary.files, summary.errors, summary.skipped
+            ),
+        )
+        .map_err(BaselineFailure::Log)?;
+    if summary.errors != 0 {
+        logger
+            .write(
+                Level::Warn,
+                "Partial scan: no baseline written or comparison made",
+            )
+            .map_err(BaselineFailure::Log)?;
+        return Ok(3);
+    }
+    let stdout = io::stdout();
+    let mut out = io::BufWriter::new(stdout.lock());
+    if let Some(old) = old {
+        let counts = compare::compare(&old, &current, |path, status| {
+            writeln!(out, "{}\tpath={}", status.label(), EscapedPath(path))
+        })?;
+        let summary = format!(
+            "UNCHANGED={} MODIFIED={} CREATED={} DELETED={}",
+            counts.unchanged, counts.modified, counts.created, counts.deleted
+        );
+        writeln!(out, "{summary}")?;
+        out.flush()?;
+        logger
+            .write(Level::Info, &summary)
+            .map_err(BaselineFailure::Log)?;
+        Ok(if counts.has_changes() { 5 } else { 0 })
+    } else {
+        baseline::write_new(&path, &current)?;
+        writeln!(
+            out,
+            "Baseline created: {} files={}",
+            EscapedPath(&path),
+            summary.files
+        )?;
+        out.flush()?;
+        logger
+            .write(
+                Level::Info,
+                &format!("Baseline created: {}", EscapedPath(&path)),
+            )
+            .map_err(BaselineFailure::Log)?;
+        Ok(0)
+    }
+}
+
+fn run_baseline(command: BaselineCommand) -> Result<u8, BaselineFailure> {
+    let folder = match &command {
+        BaselineCommand::Create { folder, .. } | BaselineCommand::Verify { folder, .. } => folder,
+    };
+    let root = scanner::validate_root(folder)?;
+    let mut logger = ScanLog::open(&root).map_err(BaselineFailure::Log)?;
+    logger
+        .write(
+            Level::Info,
+            &format!("Baseline operation started: {}", EscapedPath(&root)),
+        )
+        .map_err(BaselineFailure::Log)?;
+    match baseline_operation(command, &root, &mut logger) {
+        Err(BaselineFailure::Fatal(error)) => {
+            logger
+                .write(Level::Error, &format!("Baseline failed: {error:?}"))
+                .map_err(BaselineFailure::Log)?;
+            Err(BaselineFailure::Fatal(error))
+        }
+        result => result,
+    }
+}
+
+fn baseline_exit(result: Result<u8, BaselineFailure>) -> ExitCode {
+    let (code, error) = match result {
+        Ok(code) => return ExitCode::from(code),
+        Err(BaselineFailure::Fatal(error)) => (1, error),
+        Err(BaselineFailure::Log(error)) => (4, error),
+    };
+    match writeln!(io::stderr().lock(), "Baseline failed: {error:?}") {
+        Ok(()) => ExitCode::from(code),
+        Err(_) => ExitCode::from(4),
+    }
+}
+
 fn main() -> ExitCode {
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
@@ -135,6 +270,7 @@ fn main() -> ExitCode {
         }
     };
     match cli.command {
+        Command::Baseline { command } => baseline_exit(run_baseline(command)),
         Command::Scan { folder } => match run_scan(&folder) {
             Ok(code) => ExitCode::from(code),
             Err(error) => {

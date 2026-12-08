@@ -15,7 +15,7 @@ fn help_and_version_are_available() {
     let output = cli().arg("--version").output().unwrap();
     assert!(output.status.success());
     let text = String::from_utf8(output.stdout).unwrap();
-    assert!(text.contains("0.1.0"));
+    assert!(text.contains(env!("CARGO_PKG_VERSION")));
     assert!(text.contains("PTS6845"));
     assert!(text.contains("https://battingchart300.github.io"));
 }

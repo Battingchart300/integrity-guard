@@ -15,3 +15,20 @@ Local, explicitly selected test folder; read-only enumeration and hashing. Trust
 | Supply chain | Upstream crates, CI audit and SBOM, forbid unsafe in owned code | Transitive code not reviewed here; lockfile/audit must be generated and verified |
 
 Non-goals: malicious filesystem race isolation, ransomware prevention, privileged adversaries, snapshot consistency, immutable logging, identity attribution, network scanning. Test only synthetic fixtures. Future versions revisit this model as trust boundaries expand.
+
+# v0.2 — Baseline trust boundary
+
+The new baseline file is untrusted metadata input until parsed and validated; it is **not authenticated**. The baseline location and the user's chosen root are still trusted configuration choices. No encryption or signing at this stage.
+
+| Risk | Mitigation | Residual risk |
+|---|---|---|
+| Malformed JSON or schema | Strict fields, schema version, valid SHA-256 and timestamps, no raw parser contents in errors | Valid but malicious metadata can still mislead |
+| Duplicate or unsafe paths | Relative native path validation and uniqueness checks; baseline entries never used to open monitored files | Case-sensitive comparison may differ from filesystem identity |
+| Wrong root | Compare canonical root to recorded root | Root replacement or aliases over time are not detected |
+| Incomplete scan mistaken for deletion | Abort verdict and publication on any child scan error | Intentional exclusions remain outside the regular-file view |
+| Baseline self-inclusion or overwrite | Require resolved parent outside root; publish new file only | Hard links, hostile directory races, filesystem aliases and directory durability not fully covered |
+| Input size or memory exhaustion | 64 MiB JSON file limit, streaming file hashing | In-memory metadata and parsing can consume significantly more memory; very large scans may exhaust resources |
+| Log or stdout failures | Fallible writes; nonzero exit; baseline commands return 4 for log failure | Baseline publication or partial stdout output may have occurred before a later failure |
+| Tampered baseline | No cryptographic authentication yet; user keeps trusted copy | An attacker with write access can forge valid baseline JSON; signatures planned for v0.7 |
+
+Comparison is based solely on path, size and digest; mtime-only differences do not trigger MODIFIED. The application does not infer rename identity or monitor real-time changes. Tests are limited to synthetic temporary folders.
