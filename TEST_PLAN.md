@@ -13,7 +13,7 @@ Applied from the uploaded `rust_skills` archive: `rust-hardening` (checked arith
 | Callbacks | BrokenPipe cannot become successful scan | scanner.rs |
 | CLI | Help/version, exit codes, actual hash, log and absence of content | cli.rs |
 
-Not yet verified: Windows-specific links and ACLs, concurrent replacement, actual log disk-full failures, OS-specific resource bounds, coverage baseline/final, mutation testing. No unsafe owned code, no need for Miri at this stage. Coverage is a diagnostic map, not a release metric. All tests are written, not run; privileged Unix execution may skip the permission assertion with a diagnostic. CI must pass before publishing.
+Not yet verified: Windows-specific links and ACLs, concurrent replacement, actual log disk-full failures, OS-specific resource bounds, coverage baseline/final, mutation testing. No unsafe owned code, no need for Miri at this stage. Coverage is a diagnostic map, not a release metric. Privileged Unix execution may skip the permission assertion with a diagnostic. CI must pass before publishing.
 
 ## v0.2 — Integrity Engine regression plan
 
@@ -34,3 +34,19 @@ Not yet verified: Windows-specific links and ACLs, concurrent replacement, actua
 | Privacy | Exact four per-file fields, synthetic marker absent from baseline/logs |
 
 Authored old tests: 17 on Unix, 14 on Windows (three Unix-only). New tests: 14 on Unix, 13 on Windows (one Unix-only). Expected totals: 31 Unix / 27 Windows, excluding doctests. Old test version assertion follows Cargo package version; no old test was removed. These are source counts, not PASS counts. Remaining untested cases include real Windows reparse/ACL behavior, forced log failure, crash durability and resource exhaustion. CI coverage remains unmeasured.
+
+## v0.3 — Configuration integration tests
+
+`tests/config.rs` exercises the real binary with disposable synthetic files and directories.
+
+| Target | Expected behavior |
+|---|---|
+| Config and profiles | Relative roots resolve from the config directory. Default and strict profiles select their own folders. Unknown profiles exit 1 in all three commands. |
+| Malformed input | Invalid JSON exits 1 without echoing input. Empty, missing or duplicated roots and invalid globs fail validation. Invalid create requests publish no baseline. |
+| Extension and glob filters | Included files are hashed. Excluded files and pruned directories count as skipped. Changes to excluded files yield neither creation nor deletion. |
+| Size cap | The limit is inclusive. Paths above the limit in either view remain outside the comparison. |
+| Multiple roots | Same-named files in separate roots retain independent status. Reordering roots leaves verification valid. |
+| Baseline safety | Create and verify reject baseline paths inside any monitored root. Changing filter settings blocks comparison. |
+| Legacy regression | Run the existing positional CLI, baseline, comparison, hashing and scanner tests against v0.3. |
+
+Run the example commands in [README.md](README.md) from a fresh copy with the bundled synthetic fixture. Run the locked checks on Linux and Windows in CI.

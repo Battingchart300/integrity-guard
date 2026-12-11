@@ -32,3 +32,15 @@ The new baseline file is untrusted metadata input until parsed and validated; it
 | Tampered baseline | No cryptographic authentication yet; user keeps trusted copy | An attacker with write access can forge valid baseline JSON; signatures planned for v0.7 |
 
 Comparison is based solely on path, size and digest; mtime-only differences do not trigger MODIFIED. The application does not infer rename identity or monitor real-time changes. Tests are limited to synthetic temporary folders.
+
+## v0.3 — Configuration trust boundary
+
+An operator-selected JSON file controls the monitored directories and exclusions. Keep it with the baseline in a trusted location. Both documents expose filesystem metadata and neither is authenticated.
+
+| Risk | Mitigation | Residual risk |
+|---|---|---|
+| Malformed config or path | Bound config reads to 1 MiB, reject unknown fields and invalid globs, canonicalize selected folders and reject duplicates | An authorized config editor can still choose unintended folders or exclusions |
+| Exclusions hide integrity changes | Apply identical filters before hashing and require matching roots and settings for configured verification | Excluded names, pruned subtrees and paths oversized in either view have no verdict |
+| A baseline or log is captured by its own scan | Resolve paths and require baseline and log locations outside all monitored roots | Relies on a stable, user-controlled filesystem and inherits ancestor link and race limitations |
+| Failure in one monitored root | Validate roots before scanning and publish one complete document after all scans succeed | The underlying per-root scans run sequentially and are not a point-in-time filesystem snapshot |
+| Untrusted config values reach diagnostics | Generic config parse and validation diagnostics avoid echoing raw JSON. Path rendering escapes control characters | Logs can disclose monitored paths and skip categories |

@@ -1,5 +1,6 @@
 //! Versioned, unsigned reference snapshots containing metadata only.
 
+use crate::config::Filters;
 use crate::scanner::{self, FileRecord, Notice, ScanSummary};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -57,7 +58,7 @@ fn invalid(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
-fn valid_relative(path: &Path) -> bool {
+pub(crate) fn valid_relative(path: &Path) -> bool {
     if path.as_os_str().is_empty() || path.to_str().is_none_or(|text| text.contains('\0')) {
         return false;
     }
@@ -100,14 +101,23 @@ pub fn capture(
     root: &Path,
     notice: impl FnMut(Notice) -> io::Result<()>,
 ) -> io::Result<(Baseline, ScanSummary)> {
+    capture_filtered(root, None, notice)
+}
+
+pub(crate) fn capture_filtered(
+    root: &Path,
+    filters: Option<&Filters>,
+    notice: impl FnMut(Notice) -> io::Result<()>,
+) -> io::Result<(Baseline, ScanSummary)> {
     let root = scanner::validate_root(root)?;
     if root.to_str().is_none() {
         return Err(invalid("Root cannot be represented in baseline JSON"));
     }
     let created_utc = Utc::now();
     let mut files = Vec::new();
-    let summary = scanner::scan(
+    let summary = scanner::scan_filtered(
         &root,
+        filters,
         |record| {
             files.push(BaselineFile::from_record(&root, record)?);
             Ok(())
@@ -180,11 +190,15 @@ pub fn outside_path(root: &Path, path: &Path) -> io::Result<PathBuf> {
 pub fn write_new(path: &Path, baseline: &Baseline) -> io::Result<()> {
     validate(baseline)?;
     let path = outside_path(&baseline.root, path)?;
+    write_document(&path, baseline)
+}
+
+pub(crate) fn write_document(path: &Path, document: &impl Serialize) -> io::Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| invalid("Missing baseline parent"))?;
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-    serde_json::to_writer_pretty(temp.as_file_mut(), baseline)
+    serde_json::to_writer_pretty(temp.as_file_mut(), document)
         .map_err(|_| invalid("Could not serialize or write baseline"))?;
     temp.as_file_mut().write_all(b"\n")?;
     temp.as_file_mut().flush()?;
@@ -202,7 +216,16 @@ pub fn write_new(path: &Path, baseline: &Baseline) -> io::Result<()> {
 /// Returns an error for I/O, oversized input, malformed JSON or invalid schema.
 pub fn read(root: &Path, path: &Path) -> io::Result<Baseline> {
     let path = outside_path(root, path)?;
-    let meta = fs::symlink_metadata(&path)?;
+    let baseline: Baseline = read_document(&path)?;
+    validate(&baseline)?;
+    if baseline.root != root {
+        return Err(invalid("Baseline root does not match the selected folder"));
+    }
+    Ok(baseline)
+}
+
+pub(crate) fn read_document<T: serde::de::DeserializeOwned>(path: &Path) -> io::Result<T> {
+    let meta = fs::symlink_metadata(path)?;
     if !meta.is_file() || scanner::is_link_or_reparse(&meta) {
         return Err(invalid("Baseline must be a regular file, not a link"));
     }
@@ -216,10 +239,5 @@ pub fn read(root: &Path, path: &Path) -> io::Result<Baseline> {
         return Err(invalid("Baseline exceeds the 64 MiB format limit"));
     }
     // Do not echo untrusted JSON values in diagnostics or logs.
-    let baseline = serde_json::from_slice(&bytes).map_err(|_| invalid("Invalid baseline JSON"))?;
-    validate(&baseline)?;
-    if baseline.root != root {
-        return Err(invalid("Baseline root does not match the selected folder"));
-    }
-    Ok(baseline)
+    serde_json::from_slice(&bytes).map_err(|_| invalid("Invalid baseline JSON"))
 }

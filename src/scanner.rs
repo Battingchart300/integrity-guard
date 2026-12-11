@@ -1,8 +1,9 @@
 //! Best-effort scanner for a stable, user-controlled filesystem.
 
+use crate::config::Filters;
 use crate::integrity::sha256_reader;
 use std::fs::{self, File, Metadata};
-use std::io;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -64,7 +65,9 @@ fn increment(counter: &mut u64) -> io::Result<()> {
     Ok(())
 }
 
-fn scan_file(path: &Path) -> io::Result<FileRecord> {
+pub(crate) const SIZE_EXCLUSION: &str = "exceeds configured file size";
+
+fn scan_file(path: &Path, max_size: Option<u64>) -> io::Result<Option<FileRecord>> {
     let mut file = File::open(path)?;
     let before = file.metadata()?;
     if !before.is_file() || is_link_or_reparse(&before) {
@@ -73,8 +76,15 @@ fn scan_file(path: &Path) -> io::Result<FileRecord> {
             "Not a regular file",
         ));
     }
+    if max_size.is_some_and(|limit| before.len() > limit) {
+        return Ok(None);
+    }
     let mtime = before.modified()?;
-    let (sha256, size) = sha256_reader(&mut file)?;
+    let (sha256, size) = if let Some(limit) = max_size {
+        sha256_reader(&mut (&mut file).take(limit))?
+    } else {
+        sha256_reader(&mut file)?
+    };
     let after = file.metadata()?;
     if before.len() != after.len() || size != after.len() || mtime != after.modified()? {
         return Err(io::Error::new(
@@ -82,12 +92,12 @@ fn scan_file(path: &Path) -> io::Result<FileRecord> {
             "File changed during hashing; scan again",
         ));
     }
-    Ok(FileRecord {
+    Ok(Some(FileRecord {
         path: path.to_path_buf(),
         size,
         mtime,
         sha256,
-    })
+    }))
 }
 
 fn emit_error(
@@ -122,6 +132,19 @@ fn emit_skip(
 /// counter overflows. A successful result may still describe a partial scan.
 pub fn scan(
     root: &Path,
+    record: impl FnMut(FileRecord) -> io::Result<()>,
+    notice: impl FnMut(Notice) -> io::Result<()>,
+) -> io::Result<ScanSummary> {
+    scan_filtered(root, None, record, notice)
+}
+
+/// Scan with optional configuration filters applied before hashing.
+///
+/// # Errors
+/// Returns the same root, callback and counter errors as [scan].
+pub fn scan_filtered(
+    root: &Path,
+    filters: Option<&Filters>,
     mut record: impl FnMut(FileRecord) -> io::Result<()>,
     mut notice: impl FnMut(Notice) -> io::Result<()>,
 ) -> io::Result<ScanSummary> {
@@ -175,11 +198,34 @@ pub fn scan(
             };
             if is_link_or_reparse(&meta) {
                 emit_skip(&mut summary, &mut notice, path, "link or reparse point")?;
+            } else if filters.is_some_and(|filters| filters.excludes_name(&entry.file_name())) {
+                emit_skip(
+                    &mut summary,
+                    &mut notice,
+                    path,
+                    "matches configured exclude pattern",
+                )?;
             } else if meta.is_dir() {
                 pending.push(path);
             } else if meta.is_file() {
-                match scan_file(&path) {
-                    Ok(file) => {
+                if filters.is_some_and(|filters| !filters.includes_extension(&path)) {
+                    emit_skip(
+                        &mut summary,
+                        &mut notice,
+                        path,
+                        "extension is outside configured include list",
+                    )?;
+                    continue;
+                }
+                let max_size = filters.and_then(Filters::max_file_size);
+                let result = if max_size.is_some_and(|limit| meta.len() > limit) {
+                    Ok(None)
+                } else {
+                    scan_file(&path, max_size)
+                };
+                match result {
+                    Ok(None) => emit_skip(&mut summary, &mut notice, path, SIZE_EXCLUSION)?,
+                    Ok(Some(file)) => {
                         record(file)?;
                         increment(&mut summary.files)?;
                     }

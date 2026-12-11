@@ -1,13 +1,20 @@
 # Changelog
 
-## 0.2.0 — Integrity Engine (unverified source candidate)
+## 0.3.0 — Configuration
+
+- Added versioned JSON config, default and strict example profiles, and support for multiple monitored folders.
+- Added extension, basename glob and size filtering for scan and both baseline commands. Filtered entries count as skipped.
+- Configured baselines publish atomically as one file, with per-root comparison results and matching filter settings required at verification.
+- Existing commands continue to support the v0.2 baseline format.
+- Added synthetic configuration integration tests.
+
+## 0.2.0 — Integrity Engine (verified on Linux)
 
 - Create and verify metadata-only JSON baselines using the unchanged streaming scanner.
 - Deterministic UNCHANGED, MODIFIED, CREATED, DELETED statuses and summary counts; exit 5 on detected changes.
 - Strict version/schema/root validation, rejection of duplicate paths, safe non-overwriting publication outside the root.
 - Partial scans do not publish or report definitive deletions. Distinct baseline log failure exit code 4.
 - 14 new regression tests authored (one Unix-only), with old version assertion updated to follow package metadata.
-- Cargo format, Clippy, tests, release build and lockfile generation still pending.
 
 ## 0.1.0 — Rust Core (hardened rewrite)
 

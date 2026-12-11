@@ -1,13 +1,12 @@
-# IntegrityGuard v0.2.0 — Integrity Engine
+# IntegrityGuard v0.3.0 — Configuration
 
 Local, offline, read-only file integrity monitor by **PTS6845** ([portfolio](https://battingchart300.github.io)). MIT license. Rust application source only; no Python, TypeScript, Tauri or AI. Not an antivirus or an atomic filesystem snapshot.
 
 ## Build and verification
 
-**Source candidate, not a verified release.** The authoring environment lacked Rust, Cargo, rustfmt and Clippy; toolchain/dependency download failed at DNS. Cargo.lock is not supplied because it could not be generated. Generate and commit a real lockfile before publishing. See [VALIDATION.md](VALIDATION.md) for the two-stage release gate.
+The repository includes `Cargo.lock`. Use the locked dependency set for verification and release builds.
 
 ```sh
-cargo generate-lockfile
 cargo fmt --all
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
@@ -28,6 +27,34 @@ cargo run -- scan examples/test-folder
 cargo run -- baseline create examples/test-folder -o baseline.json
 cargo run -- baseline verify examples/test-folder --baseline baseline.json
 ```
+
+### Configuration profiles
+
+The repository includes [config.json](config.json) with `default` and `strict` profiles for the bundled synthetic fixture.
+
+```sh
+cargo run -- scan --config config.json
+cargo run -- scan --config config.json --profile strict
+cargo run -- baseline create --config config.json
+cargo run -- baseline verify --config config.json
+```
+
+| Field | Meaning |
+|---|---|
+| `version` | Config schema version, currently `1`. |
+| `profiles` | Map of named profiles. The `default` profile is required and selected when `--profile` is omitted. |
+| `folders` | Nonempty list of real directories in each profile. Relative paths resolve from the config file’s directory. The selected profile’s roots must exist and canonicalize to distinct paths. |
+| `include_extensions` | Optional case-insensitive extension allowlist without leading dots, for example `["txt"]`. Omit it or use `[]` to include all extensions. |
+| `exclude_patterns` | Optional case-sensitive filename and directory-name globs, such as `*.tmp` or `draft?`. Match basenames at any depth. Each matched directory is skipped once and its subtree is pruned. |
+| `max_file_size` | Optional inclusive maximum file size in bytes. Omit it or use `null` for no limit. |
+
+All three commands apply the same filters before hashing. The logs count each skipped file or pruned directory per monitored root. Basename globs match Unicode names. Paths with non-Unicode names are subject to the existing baseline path validation. Invalid config JSON, unknown profiles, invalid globs and invalid selected roots exit with code 1.
+
+Configured baseline commands use `baseline.json` in the working directory by default. Use `-o` for create and `--baseline` for verify to select another path outside every monitored root. The configured format stores one snapshot per canonical root in a single JSON file. Verification requires the same roots and filter settings and reports counts per root. Any detected change returns exit 5. A file above the configured size limit in either snapshot is omitted from comparison. Any partial scan prevents publication and a verification verdict.
+
+Existing positional commands continue to create and verify v0.2 baseline files. To start using profiles for an existing folder, create a configured baseline at a new path and verify it with the same configuration.
+
+### Positional folder mode
 
 The `scan` command retains its v0.1 implementation and output. It emits path, byte size, modified time and SHA-256 for each readable regular file. It streams file bytes into `sha2`, never retaining or persisting contents. Symlinks, Windows reparse points and special files are intentionally skipped. Individual child I/O errors are logged and counted; root/callback failures abort. The scanner checks size and mtime before/after hashing but cannot guarantee atomic snapshots.
 
@@ -91,4 +118,4 @@ Logging uses `log::Level` with a fallible direct console/file sink. A unique per
 
 ## Security limitations
 
-Unsigned JSON can be manipulated by anyone with write access; format validation is not authentication. Store baselines in a trusted directory. No signature, encrypted storage, configuration, watchers, rules, GUI/TUI, API or AI in v0.2. The scanner is not an isolation boundary and does not guarantee defense against malicious filesystem races. See [THREAT_MODEL.md](THREAT_MODEL.md) and [TEST_PLAN.md](TEST_PLAN.md).
+Unsigned JSON can be manipulated by anyone with write access; format validation is not authentication. Store baselines in a trusted directory. The baseline remains unsigned JSON in v0.3. The scanner is not an isolation boundary and does not guarantee defense against malicious filesystem races. See [THREAT_MODEL.md](THREAT_MODEL.md) and [TEST_PLAN.md](TEST_PLAN.md).

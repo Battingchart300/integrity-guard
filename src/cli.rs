@@ -1,6 +1,6 @@
 //! Command-line argument definitions.
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
@@ -17,7 +17,10 @@ pub struct Cli {
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Recursively scan a user-selected folder.
-    Scan { folder: PathBuf },
+    Scan {
+        #[command(flatten)]
+        target: Target,
+    },
     /// Create or verify a reference snapshot.
     Baseline {
         #[command(subcommand)]
@@ -29,14 +32,27 @@ pub enum Command {
 pub enum BaselineCommand {
     /// Create a new baseline outside the monitored folder.
     Create {
-        folder: PathBuf,
-        #[arg(short = 'o', long)]
-        output: PathBuf,
+        #[command(flatten)]
+        target: Target,
+        #[arg(short = 'o', long, required_unless_present = "config")]
+        output: Option<PathBuf>,
     },
     /// Compare a folder with an existing baseline.
     Verify {
-        folder: PathBuf,
-        #[arg(long)]
-        baseline: PathBuf,
+        #[command(flatten)]
+        target: Target,
+        #[arg(long, required_unless_present = "config")]
+        baseline: Option<PathBuf>,
     },
+}
+
+/// Choose a positional folder or a configured profile.
+#[derive(Debug, Args)]
+pub struct Target {
+    #[arg(required_unless_present = "config", conflicts_with = "config")]
+    pub folder: Option<PathBuf>,
+    #[arg(long)]
+    pub config: Option<PathBuf>,
+    #[arg(long, requires = "config")]
+    pub profile: Option<String>,
 }

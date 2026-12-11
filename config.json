@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "profiles": {
+    "default": {
+      "folders": ["examples/test-folder"],
+      "include_extensions": [],
+      "exclude_patterns": ["*.tmp", ".git"],
+      "max_file_size": 10485760
+    },
+    "strict": {
+      "folders": ["examples/test-folder"],
+      "include_extensions": ["txt"],
+      "exclude_patterns": ["*.tmp", ".git", "drafts"],
+      "max_file_size": 65536
+    }
+  }
+}
