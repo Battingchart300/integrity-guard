@@ -50,3 +50,18 @@ Authored old tests: 17 on Unix, 14 on Windows (three Unix-only). New tests: 14 o
 | Legacy regression | Run the existing positional CLI, baseline, comparison, hashing and scanner tests against v0.3. |
 
 Run the example commands in [README.md](README.md) from a fresh copy with the bundled synthetic fixture. Run the locked checks on Linux and Windows in CI.
+
+## v0.4 — Encrypted history integration tests
+
+Use disposable synthetic folders, databases and test keys. Successful CLI tests
+run the same argument parsing and command code in a test child process with a
+temporary provider. The production binary always uses the OS keyring.
+
+| Target | Expected behavior |
+|---|---|
+| Scan, baseline create and verify | One row per command and correct events, hashes and sizes. The database lacks the plaintext SQLite header. |
+| Wrong key and invalid databases | Wrong-key, corrupt and plaintext inputs fail. Existing bytes are preserved. |
+| Unavailable keyring | Exit 1 with no database or JSON baseline created. |
+| Migration | Open an encrypted v1 fixture, preserve rows, add nullable event sizes and advance the version to 2. |
+| History ordering and limit | Most recent scans first, explicit database override and exact limit. |
+| Regression | Run the existing 42 tests and confirm legacy JSON verification remains independent of stored events. |

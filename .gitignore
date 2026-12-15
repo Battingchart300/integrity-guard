@@ -1,3 +1,11 @@
 /target/
 integrityguard-*.log
 *.cdx.json
+
+# Local encrypted history
+*.db
+*.db-lock
+*.db.lock
+*.db-journal
+*.db-wal
+*.db-shm

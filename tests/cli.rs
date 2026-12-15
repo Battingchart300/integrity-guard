@@ -3,6 +3,8 @@
 use std::fs;
 use std::process::Command;
 
+mod support;
+
 fn cli() -> Command {
     Command::new(env!("CARGO_BIN_EXE_integrityguard"))
 }
@@ -27,12 +29,7 @@ fn scan_outputs_hash_not_contents_and_creates_log_outside_root() {
     fs::create_dir(&folder).unwrap();
     fs::write(folder.join("test.txt"), b"abc").unwrap();
     fs::write(folder.join("private.txt"), b"SYNTHETIC_SECRET_MARKER").unwrap();
-    let output = cli()
-        .current_dir(work.path())
-        .arg("scan")
-        .arg(&folder)
-        .output()
-        .unwrap();
+    let output = support::run(work.path(), &["scan".as_ref(), folder.as_os_str()]);
     assert!(output.status.success());
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.contains("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));

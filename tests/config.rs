@@ -5,7 +5,9 @@ use integrity_guard::config;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
+
+mod support;
 
 fn fixture() -> (tempfile::TempDir, Value) {
     let dir = tempfile::tempdir().unwrap();
@@ -41,12 +43,9 @@ fn save(dir: &Path, document: &Value) {
 }
 
 fn run(dir: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_integrityguard"))
-        .current_dir(dir)
-        .args(args)
-        .args(["--config", "config.json"])
-        .output()
-        .unwrap()
+    let mut args = args.to_vec();
+    args.extend(["--config", "config.json"]);
+    support::run(dir, &args)
 }
 
 fn output(result: &Output, code: i32) -> String {

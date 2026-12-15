@@ -250,6 +250,20 @@ impl ConfiguredBaseline {
         current: Vec<RootSnapshot>,
         mut emit: impl FnMut(&Path, &Path, crate::compare::Status) -> io::Result<()>,
     ) -> io::Result<Vec<(PathBuf, crate::compare::Counts)>> {
+        self.compare_records(current, |root, change| {
+            emit(root, change.path, change.status)
+        })
+    }
+
+    /// Compare configured snapshots, exposing the old and new file records.
+    ///
+    /// # Errors
+    /// Returns the same errors as [`Self::compare`].
+    pub fn compare_records(
+        self,
+        current: Vec<RootSnapshot>,
+        mut emit: impl FnMut(&Path, crate::compare::Change<'_>) -> io::Result<()>,
+    ) -> io::Result<Vec<(PathBuf, crate::compare::Counts)>> {
         if self.roots.len() != current.len() {
             return Err(invalid("Baseline root count changed"));
         }
@@ -265,8 +279,8 @@ impl ConfiguredBaseline {
                     .retain(|file| !old.oversized.contains(&file.path));
                 let root = &new.snapshot.root;
                 let counts =
-                    crate::compare::compare(&old.snapshot, &new.snapshot, |path, status| {
-                        emit(root, path, status)
+                    crate::compare::compare_records(&old.snapshot, &new.snapshot, |change| {
+                        emit(root, change)
                     })?;
                 Ok((new.snapshot.root, counts))
             })
@@ -275,6 +289,11 @@ impl ConfiguredBaseline {
 }
 
 impl RootSnapshot {
+    #[must_use]
+    pub const fn snapshot(&self) -> &crate::baseline::Baseline {
+        &self.snapshot
+    }
+
     /// Capture one root with the selected filters and remember size exclusions.
     ///
     /// # Errors

@@ -44,3 +44,16 @@ An operator-selected JSON file controls the monitored directories and exclusions
 | A baseline or log is captured by its own scan | Resolve paths and require baseline and log locations outside all monitored roots | Relies on a stable, user-controlled filesystem and inherits ancestor link and race limitations |
 | Failure in one monitored root | Validate roots before scanning and publish one complete document after all scans succeed | The underlying per-root scans run sequentially and are not a point-in-time filesystem snapshot |
 | Untrusted config values reach diagnostics | Generic config parse and validation diagnostics avoid echoing raw JSON. Path rendering escapes control characters | Logs can disclose monitored paths and skip categories |
+
+## v0.4 — Secure storage trust boundary
+
+History contains paths, counts, hashes, statuses and sizes. The OS account,
+keyring session and native SQLCipher/OpenSSL dependencies are trusted.
+
+| Risk | Mitigation | Residual risk |
+|---|---|---|
+| Offline inspection of the database | SQLCipher encrypts history and rollback journals with a per-database key stored in the OS keyring | File names and sizes remain visible. An unlocked OS account or compromised process can read history. |
+| Missing key or wrong key | Fail closed, require SQLCipher support and validate existing databases before schema changes | Losing the keyring entry can make the database unrecoverable. Moving the file changes the lookup path. |
+| Corruption, interrupted migration or concurrent provisioning | Integrity check, transactional schema migration and an adjacent filesystem lock | Recovery relies on SQLite and the host filesystem. A database and its separate JSON baseline have separate commit boundaries. |
+| Sensitive data in diagnostics | Generic storage errors, no file contents in events, no key in application logs or config | Console logs and unsigned JSON baselines continue to expose filesystem metadata. Keep them in trusted locations. |
+| Storage artifacts influence monitoring | Database and its sidecars are kept outside monitored roots | The implementation inherits filesystem identity and path replacement limitations. |

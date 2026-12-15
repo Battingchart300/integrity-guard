@@ -4,14 +4,12 @@ use integrity_guard::baseline;
 use integrity_guard::scanner;
 use std::fs;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
+
+mod support;
 
 fn invoke(work: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_integrityguard"))
-        .current_dir(work)
-        .args(args)
-        .output()
-        .unwrap()
+    support::run(work, args)
 }
 
 fn fixture() -> tempfile::TempDir {

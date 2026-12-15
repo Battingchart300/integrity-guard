@@ -1,6 +1,6 @@
 //! Deterministic comparison of two complete reference snapshots.
 
-use crate::baseline::{self, Baseline};
+use crate::baseline::{self, Baseline, BaselineFile};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
@@ -63,6 +63,25 @@ pub fn compare(
     current: &Baseline,
     mut emit: impl FnMut(&Path, Status) -> io::Result<()>,
 ) -> io::Result<Counts> {
+    compare_records(old, current, |change| emit(change.path, change.status))
+}
+
+pub struct Change<'a> {
+    pub path: &'a Path,
+    pub status: Status,
+    pub before: Option<&'a BaselineFile>,
+    pub after: Option<&'a BaselineFile>,
+}
+
+/// Compare snapshots with the old and new file records available to the callback.
+///
+/// # Errors
+/// Returns the same errors as [compare].
+pub fn compare_records(
+    old: &Baseline,
+    current: &Baseline,
+    mut emit: impl FnMut(Change<'_>) -> io::Result<()>,
+) -> io::Result<Counts> {
     baseline::validate(old)?;
     baseline::validate(current)?;
     if old.root != current.root {
@@ -80,7 +99,9 @@ pub fn compare(
     let paths: BTreeSet<_> = old_files.keys().chain(new_files.keys()).copied().collect();
     let mut counts = Counts::default();
     for path in paths {
-        let status = match (old_files.get(path), new_files.get(path)) {
+        let before = old_files.get(path).copied();
+        let after = new_files.get(path).copied();
+        let status = match (before, after) {
             (Some(before), Some(after)) => {
                 if before.sha256 == after.sha256 && before.size == after.size {
                     Status::Unchanged
@@ -92,7 +113,12 @@ pub fn compare(
             (Some(_), None) => Status::Deleted,
             (None, None) => return Err(io::Error::other("Missing comparison record")),
         };
-        emit(path, status)?;
+        emit(Change {
+            path,
+            status,
+            before,
+            after,
+        })?;
         counts.record(status)?;
     }
     Ok(counts)

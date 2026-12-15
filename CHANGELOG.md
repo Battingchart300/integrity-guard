@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 — Secure Storage
+
+- Added encrypted scan history and file events through rusqlite with bundled SQLCipher.
+- Added per-database OS keyring storage, fail-closed key handling, and transactional schema migration.
+- Added `history`, `--limit`, and database path overrides. JSON baseline formats remain compatible.
+- Added tests with synthetic folders and temporary, test-only keys.
+
 ## 0.3.0 — Configuration
 
 - Added versioned JSON config, default and strict example profiles, and support for multiple monitored folders.

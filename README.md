@@ -1,6 +1,6 @@
-# IntegrityGuard v0.3.0 — Configuration
+# IntegrityGuard v0.4.0 — Secure Storage
 
-Local, offline, read-only file integrity monitor by **PTS6845** ([portfolio](https://battingchart300.github.io)). MIT license. Rust application source only; no Python, TypeScript, Tauri or AI. Not an antivirus or an atomic filesystem snapshot.
+Local, offline, read-only file integrity monitor by **PTS6845** ([portfolio](https://battingchart300.github.io)). MIT license. The application is written in Rust. The bundled SQLCipher and OpenSSL libraries contain native C code.
 
 ## Build and verification
 
@@ -16,6 +16,8 @@ cargo build --release --locked
 
 Run on Windows 11 and Linux using stable Rust. Cargo requires dependencies for the initial build; runtime is offline. Build a binary per OS. CI also runs dependency auditing, SBOM generation and coverage. Tests use synthetic fixtures only.
 
+The bundled native dependencies require a C toolchain and Perl with core modules. On Linux, also install Make. On Windows MSVC, use the Visual Studio C++ build tools and a native Perl such as Strawberry Perl available on PATH. Linux runtime requires an unlocked desktop Secret Service over the user session D-Bus. Windows uses Credential Manager and macOS uses Keychain.
+
 ## Usage
 
 From the repository directory, with `examples/test-folder` containing synthetic data:
@@ -27,6 +29,24 @@ cargo run -- scan examples/test-folder
 cargo run -- baseline create examples/test-folder -o baseline.json
 cargo run -- baseline verify examples/test-folder --baseline baseline.json
 ```
+
+### Encrypted history
+
+```sh
+cargo run -- scan --config config.json
+cargo run -- history --config config.json --limit 10
+cargo run -- baseline create examples/test-folder -o baseline.json --db custom.db
+cargo run -- baseline verify examples/test-folder --baseline baseline.json --db custom.db
+cargo run -- history --db custom.db
+```
+
+History defaults to `integrityguard.db` beside the supplied config. In positional mode it defaults to the working directory, or the monitored root’s parent if the working directory is monitored. Use `history --db <path>` for a database outside the working directory, or `history --config <path>` to locate the database beside a config. The history command lists newest scans first and defaults to 20 results. Place the database outside all monitored folders and separate from the JSON baseline.
+
+The OS keyring stores a randomly generated 256-bit secret per database path. The database and its SQLCipher journals store encrypted history. Keep the database at its original path and preserve access to the corresponding keyring entry. Missing or unavailable keys, wrong keys, invalid schemas, corruption and plaintext database files fail with exit 1. Existing files are preserved. The adjacent empty `.lock` file coordinates provisioning and migration across processes.
+
+Each operation that starts scanning records one history row. Multi-root profiles aggregate counts into that row and list all roots. Events record paths, statuses, available SHA-256 hashes, and sizes. A partial baseline scan records its counts without emitting verification events or publishing a baseline. History writes are transactional. JSON baseline publication is a separate filesystem operation, so an encrypted history write failure can occur after baseline creation. Legacy and configured JSON baselines retain their existing formats and are read directly during verification.
+
+Schema v1 migrates to v2 on open. The migration adds event sizes and an event index, preserving existing records with an unknown size.
 
 ### Configuration profiles
 
@@ -118,4 +138,8 @@ Logging uses `log::Level` with a fallible direct console/file sink. A unique per
 
 ## Security limitations
 
-Unsigned JSON can be manipulated by anyone with write access; format validation is not authentication. Store baselines in a trusted directory. The baseline remains unsigned JSON in v0.3. The scanner is not an isolation boundary and does not guarantee defense against malicious filesystem races. See [THREAT_MODEL.md](THREAT_MODEL.md) and [TEST_PLAN.md](TEST_PLAN.md).
+Unsigned JSON can be manipulated by anyone with write access; format validation is not authentication. Store baselines in a trusted directory. Both legacy and configured baselines remain unsigned JSON. The scanner is not an isolation boundary and does not guarantee defense against malicious filesystem races. See [THREAT_MODEL.md](THREAT_MODEL.md) and [TEST_PLAN.md](TEST_PLAN.md).
+
+---
+
+Made by PTS6845 — https://battingchart300.github.io

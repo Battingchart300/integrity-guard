@@ -21,6 +21,15 @@ pub enum Command {
         #[command(flatten)]
         target: Target,
     },
+    /// List recent scans in the encrypted history database.
+    History {
+        #[arg(long, default_value_t = 20)]
+        limit: u32,
+        #[arg(long)]
+        db: Option<PathBuf>,
+        #[arg(long)]
+        config: Option<PathBuf>,
+    },
     /// Create or verify a reference snapshot.
     Baseline {
         #[command(subcommand)]
@@ -55,4 +64,6 @@ pub struct Target {
     pub config: Option<PathBuf>,
     #[arg(long, requires = "config")]
     pub profile: Option<String>,
+    #[arg(long)]
+    pub db: Option<PathBuf>,
 }
