@@ -1,5 +1,7 @@
 # IntegrityGuard v0.4.0 — Secure Storage
 
+![version](https://img.shields.io/badge/version-0.4.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![offline](https://img.shields.io/badge/offline-yes-lightgrey)
+
 Local, offline, read-only file integrity monitor by **PTS6845** ([portfolio](https://battingchart300.github.io)). MIT license. The application is written in Rust. The bundled SQLCipher and OpenSSL libraries contain native C code.
 
 ## Build and verification
@@ -143,3 +145,13 @@ Unsigned JSON can be manipulated by anyone with write access; format validation 
 ---
 
 Made by PTS6845 — https://battingchart300.github.io
+
+## Why this exists
+
+If a file changes and nobody notices, every backup and audit after that point is built on sand. IntegrityGuard watches files locally and records changes in encrypted storage, so tampering leaves evidence.
+
+**Design choices:** Rust for a single fast binary, SQLCipher for encrypted history, fully offline and read-only toward the watched files. No cloud, no account.
+
+**Hardest part:** storing the encryption key safely on Windows — solved through the OS keyring instead of a key file sitting next to the database.
+
+Made by PTS6845 — https://battingchart300.github.io/
