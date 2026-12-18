@@ -1,0 +1,28 @@
+[advisories]
+version = 2
+ignore = [{ id = "RUSTSEC-2026-0543", reason = "Maintenance advisory only. Keep the v0.4 public baseline timestamp type during the monitoring release." }]
+
+[licenses]
+version = 2
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+
+[[licenses.exceptions]]
+name = "sqlcipher-src"
+allow = ["blessing", "WTFPL"]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

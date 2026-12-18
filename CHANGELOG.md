@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 — Real-Time Monitor
+
+- Added profile-based `watch` using native notifications on Linux and Windows, SHA-256 change detection and configurable per-path debounce.
+- Added periodic reconciliation, independent events for rename paths, encrypted monitoring gaps, and graceful signal shutdown.
+- Existing configs and JSON baselines remain readable. Existing encrypted history migrates additively on open.
+- Updated bundled SQLCipher to 4.20.0 with SQLite 3.54.1 to address RUSTSEC-2026-0459.
+- Added synthetic integration tests and a Criterion benchmark for startup and shutdown.
+
 ## 0.4.0 — Secure Storage
 
 - Added encrypted scan history and file events through rusqlite with bundled SQLCipher.

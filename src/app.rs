@@ -309,6 +309,11 @@ pub(crate) fn run_cli(args: impl IntoIterator<Item = OsString>, open: OpenHistor
         }
     };
     match cli.command {
+        Command::Watch {
+            config,
+            profile,
+            interval,
+        } => command_exit(run_watch(&config, &profile, interval, open), "Watch failed"),
         Command::Baseline { command } => baseline_exit(run_baseline(command, open)),
         Command::Scan { target } => command_exit(run_scan(&target, open), "Scan failed"),
         Command::History { limit, db, config } => command_exit(
@@ -316,6 +321,33 @@ pub(crate) fn run_cli(args: impl IntoIterator<Item = OsString>, open: OpenHistor
             "History failed",
         ),
     }
+}
+
+fn run_watch(
+    path: &Path,
+    profile: &str,
+    interval: Option<u64>,
+    open: OpenHistory,
+) -> io::Result<u8> {
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    };
+    let mut config = config::load(path, profile)?;
+    if let Some(interval) = interval {
+        config.watch.interval_seconds = interval;
+    }
+    let db = storage::database_path(Some(path), None)?;
+    storage::validate_location(&db, &config.folders, None)?;
+    let mut history = open(&db, true)?;
+    let mut logger = ScanLog::open(&config.folders)?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let signal = Arc::clone(&stop);
+    ctrlc::set_handler(move || signal.store(true, Ordering::Relaxed)).map_err(io::Error::other)?;
+    integrity_guard::watcher::run(&config, &mut history, &stop, |level, message| {
+        logger.write(level, message)
+    })?;
+    Ok(0)
 }
 
 fn command_exit(result: io::Result<u8>, label: &str) -> u8 {
@@ -565,6 +597,14 @@ fn show_history(
     let history = open(&path, false)?;
     let mut out = io::BufWriter::new(io::stdout().lock());
     for (id, scan) in history.recent(limit)? {
+        if let Some((end, reason)) = history.gap_details(id)? {
+            writeln!(
+                out,
+                "id={id}\tMONITORING_GAP\tstart={:?}\tend={end:?}\troot={:?}\treason={reason:?}",
+                scan.started_utc, scan.root
+            )?;
+            continue;
+        }
         writeln!(out, "id={id}\tstarted_utc={:?}\troot={:?}\tfiles={} errors={} skipped={} unchanged={} modified={} created={} deleted={}",
             scan.started_utc, scan.root, scan.summary.files, scan.summary.errors, scan.summary.skipped,
             scan.changes.unchanged, scan.changes.modified, scan.changes.created, scan.changes.deleted)?;

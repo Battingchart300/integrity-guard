@@ -57,3 +57,15 @@ keyring session and native SQLCipher/OpenSSL dependencies are trusted.
 | Corruption, interrupted migration or concurrent provisioning | Integrity check, transactional schema migration and an adjacent filesystem lock | Recovery relies on SQLite and the host filesystem. A database and its separate JSON baseline have separate commit boundaries. |
 | Sensitive data in diagnostics | Generic storage errors, no file contents in events, no key in application logs or config | Console logs and unsigned JSON baselines continue to expose filesystem metadata. Keep them in trusted locations. |
 | Storage artifacts influence monitoring | Database and its sidecars are kept outside monitored roots | The implementation inherits filesystem identity and path replacement limitations. |
+
+## v0.5 — Real-time monitoring trust boundary
+
+The application trusts native filesystem notifications and the selected profile. It records file identity by path and compares SHA-256 and size against the last observed state. Only digests and metadata reach storage.
+
+| Risk | Mitigation | Residual risk |
+|---|---|---|
+| Queue overflow or broken registration | Bound queues, check backend errors and loss flags, verify root identity, record `MONITORING_GAP` with UTC start and end | Silent OS or filesystem omissions can remain unknown. Periodic reconciliation can recover durable changes. |
+| Burst writes and rename ambiguity | Coalesce per path and compare the observed final state. Old and new paths are handled independently. | Transient changes can disappear within a debounce window. Timestamp precision does not establish the exact onset of backend loss. |
+| A notification points outside the root | Require normal relative components, apply configured filters, skip links and reparse points and disable link following where supported by the backend. | Filesystem path checks and opens can race. Scope is user-controlled local folders. |
+| Interrupted shutdown or history I/O failure | Close the notification queue, flush pending changes and commit the stop marker on cooperative shutdown. Log a detected gap even if it cannot be recorded in history. | A forced process kill, system crash or unavailable database can prevent a durable record. |
+| Late or unreadable file observations | Retry failed targeted observations once. Keep the previous state after partial scheduled scans. Persistent targeted failures stop the watcher with a gap. | Hashing can delay processing during slow I/O. The inventory and scheduled scans are sequential observations. |

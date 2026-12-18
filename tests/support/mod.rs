@@ -44,7 +44,7 @@ pub fn run(dir: &Path, args: &[impl AsRef<OsStr>]) -> Output {
     invoke(dir, args, false)
 }
 
-pub fn invoke(dir: &Path, args: &[impl AsRef<OsStr>], unavailable: bool) -> Output {
+pub fn command(dir: &Path, args: &[impl AsRef<OsStr>], unavailable: bool) -> Command {
     let key_path = dir.join(".test-history-key");
     if !key_path.exists() {
         let mut key = zeroize::Zeroizing::new([0; 32]);
@@ -67,7 +67,11 @@ pub fn invoke(dir: &Path, args: &[impl AsRef<OsStr>], unavailable: bool) -> Outp
     for (index, arg) in args.iter().enumerate() {
         child.env(format!("IG_TEST_ARG_{index}"), arg.as_ref());
     }
-    let mut output = child.output().unwrap();
+    child
+}
+
+pub fn invoke(dir: &Path, args: &[impl AsRef<OsStr>], unavailable: bool) -> Output {
+    let mut output = command(dir, args, unavailable).output().unwrap();
     let marker = output
         .stdout
         .windows(MARKER.len())

@@ -67,7 +67,7 @@ fn increment(counter: &mut u64) -> io::Result<()> {
 
 pub(crate) const SIZE_EXCLUSION: &str = "exceeds configured file size";
 
-fn scan_file(path: &Path, max_size: Option<u64>) -> io::Result<Option<FileRecord>> {
+pub(crate) fn scan_file(path: &Path, max_size: Option<u64>) -> io::Result<Option<FileRecord>> {
     let mut file = File::open(path)?;
     let before = file.metadata()?;
     if !before.is_file() || is_link_or_reparse(&before) {

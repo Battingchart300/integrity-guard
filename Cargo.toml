@@ -1,6 +1,6 @@
 [package]
 name = "integrity-guard"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 authors = ["PTS6845"]
 license = "MIT"
@@ -15,7 +15,10 @@ path = "src/main.rs"
 clap = { version = "4.5", features = ["derive"] }
 sha2 = "0.10"
 log = "0.4"
-rusqlite = { version = "0.37", features = ["bundled-sqlcipher-vendored-openssl"] }
+notify = "8.2"
+ctrlc = { version = "3.5", features = ["termination"] }
+same-file = "1"
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl", "fallible_uint"] }
 getrandom = "0.4"
 zeroize = "1.8"
 glob = "0.3"
@@ -63,3 +66,10 @@ pedantic = { level = "warn", priority = -1 }
 
 [profile.release]
 overflow-checks = true
+
+[dev-dependencies]
+criterion = { version = "0.8", default-features = false }
+
+[[bench]]
+name = "watcher"
+harness = false

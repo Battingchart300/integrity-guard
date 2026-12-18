@@ -1,6 +1,6 @@
-# IntegrityGuard v0.4.0 — Secure Storage
+# IntegrityGuard v0.5.0 — Real-Time Monitor
 
-![version](https://img.shields.io/badge/version-0.4.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![offline](https://img.shields.io/badge/offline-yes-lightgrey)
+![version](https://img.shields.io/badge/version-0.5.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![offline](https://img.shields.io/badge/offline-yes-lightgrey)
 
 Local, offline, read-only file integrity monitor by **PTS6845** ([portfolio](https://battingchart300.github.io)). MIT license. The application is written in Rust. The bundled SQLCipher and OpenSSL libraries contain native C code.
 
@@ -31,6 +31,26 @@ cargo run -- scan examples/test-folder
 cargo run -- baseline create examples/test-folder -o baseline.json
 cargo run -- baseline verify examples/test-folder --baseline baseline.json
 ```
+
+### Real-time monitoring
+
+```sh
+cargo run --locked -- watch --config config.json --profile default --interval 300
+cargo run --locked -- watch --config config.json --interval 0
+cargo run --locked -- history --config config.json
+```
+
+Wait for `Watch ready`. From another terminal, create, edit, rename and remove a synthetic text file in `examples/test-folder`. Leave a second between edits if you want to see each transition. Press Ctrl+C to commit pending observations and stop. Linux also handles SIGTERM. The encrypted database must open through the OS keyring before the watcher starts.
+
+Each profile can have an optional `"watch": {"interval_seconds": 300, "debounce_ms": 1000}` object. Both fields are optional. `--interval` overrides the configured interval. An interval of zero disables periodic reconciliation. The initial inventory still runs to establish the in-memory reference. Config schema 1 files from v0.3 and v0.4 work as-is.
+
+- Ordinary notifications hash the affected regular file only. Directory creation and rename can require scanning the affected subtree. Scheduled scans reconcile all configured roots.
+- Changes are computed from the final observed SHA-256 and size after the debounce window. A rename to a new path produces `DELETED` and `CREATED`. Replacing an existing path can produce `MODIFIED`. Events are independent by path.
+- Watch batches and scan markers use the existing encrypted history. Opening a v0.4 database adds the `watch_gaps` table transactionally under schema v2. The `history` command prints both UTC timestamps and the reason for each gap.
+- Loss reported by the native backend, queue overflow, root replacement, and persistent single-path read failures stop monitoring with exit 1 after recording `MONITORING_GAP` when history is writable. The gap covers the last known healthy observation through termination. Start a new session to re-establish monitoring.
+- Debounce can hide transient changes that return to the same state. The monitor cannot record an interval after a hard kill, power loss, or loss of the database. A partial scheduled scan logs its errors and retains the previous state.
+
+Run the Criterion startup and shutdown benchmark with `cargo bench --locked --bench watcher`. It creates 100 disposable 4 KiB synthetic files and uses a test-only encryption key.
 
 ### Encrypted history
 
@@ -70,7 +90,7 @@ cargo run -- baseline verify --config config.json
 | `exclude_patterns` | Optional case-sensitive filename and directory-name globs, such as `*.tmp` or `draft?`. Match basenames at any depth. Each matched directory is skipped once and its subtree is pruned. |
 | `max_file_size` | Optional inclusive maximum file size in bytes. Omit it or use `null` for no limit. |
 
-All three commands apply the same filters before hashing. The logs count each skipped file or pruned directory per monitored root. Basename globs match Unicode names. Paths with non-Unicode names are subject to the existing baseline path validation. Invalid config JSON, unknown profiles, invalid globs and invalid selected roots exit with code 1.
+Configured scans, baseline operations and the watcher apply the profile filters before hashing. The logs count each skipped file or pruned directory per monitored root. Basename globs match Unicode names. Paths with non-Unicode names are subject to the existing baseline path validation. Invalid config JSON, unknown profiles, invalid globs and invalid selected roots exit with code 1.
 
 Configured baseline commands use `baseline.json` in the working directory by default. Use `-o` for create and `--baseline` for verify to select another path outside every monitored root. The configured format stores one snapshot per canonical root in a single JSON file. Verification requires the same roots and filter settings and reports counts per root. Any detected change returns exit 5. A file above the configured size limit in either snapshot is omitted from comparison. Any partial scan prevents publication and a verification verdict.
 
@@ -127,8 +147,8 @@ Example only. `version` is the schema version, not the application version. `cre
 
 | Code | Meaning |
 |---|---|
-| 0 | Scan complete, baseline created, verification has no changes, or help/version |
-| 1 | Fatal error, including invalid baseline JSON, path or ordinary I/O |
+| 0 | Scan complete, baseline created, verification has no changes, watch stopped cleanly, or help/version |
+| 1 | Fatal error, including a failed watcher, unavailable keyring, invalid baseline JSON, path or ordinary I/O |
 | 2 | Invalid CLI arguments |
 | 3 | Partial scan; no baseline publication or verification verdict |
 | 4 | Baseline command log failure or inability to write terminal error |

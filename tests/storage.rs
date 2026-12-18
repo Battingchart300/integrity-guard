@@ -112,6 +112,29 @@ fn wrong_key_fails_and_does_not_change_database() {
 }
 
 #[test]
+fn adds_watch_gaps_to_existing_v2_history_without_changing_rows() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("history.db");
+    let key = key();
+    let mut history = open(&path, true, &key).unwrap();
+    history
+        .record(
+            &integrity_guard::storage::Scan::new("synthetic root".to_owned()),
+            &[],
+        )
+        .unwrap();
+    drop(history);
+    let db = keyed_connection(&path, &key);
+    db.execute("DROP TABLE watch_gaps", []).unwrap();
+    drop(db);
+
+    let history = open(&path, false, &key).unwrap();
+    let (id, scan) = history.recent(1).unwrap().into_iter().next().unwrap();
+    assert_eq!(scan.root, "synthetic root");
+    assert!(history.gap_details(id).unwrap().is_none());
+}
+
+#[test]
 fn unavailable_keyring_is_fatal_without_creating_a_database_or_baseline() {
     let temp = tempfile::tempdir().unwrap();
     fs::create_dir(temp.path().join("fixture")).unwrap();

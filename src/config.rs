@@ -26,6 +26,8 @@ struct Profile {
     #[serde(default)]
     exclude_patterns: BTreeSet<String>,
     max_file_size: Option<u64>,
+    #[serde(default)]
+    watch: WatchSettings,
 }
 
 #[derive(Debug, Deserialize, Serialize, Eq, PartialEq)]
@@ -38,9 +40,27 @@ pub(crate) struct FilterSettings {
     max_file_size: Option<u64>,
 }
 
+/// Monitoring settings for a selected profile.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct WatchSettings {
+    pub interval_seconds: u64,
+    pub debounce_ms: u64,
+}
+
+impl Default for WatchSettings {
+    fn default() -> Self {
+        Self {
+            interval_seconds: 300,
+            debounce_ms: 1_000,
+        }
+    }
+}
+
 pub struct Config {
     pub folders: Vec<PathBuf>,
     pub filters: Filters,
+    pub watch: WatchSettings,
 }
 
 pub struct Filters {
@@ -151,6 +171,7 @@ pub fn load(path: &Path, profile: &str) -> io::Result<Config> {
             selected = Some(Config {
                 folders: folders.into_iter().collect(),
                 filters,
+                watch: entry.watch,
             });
         }
     }

@@ -2,7 +2,7 @@
 
 use crate::{compare::Counts, scanner::ScanSummary};
 use chrono::{SecondsFormat, Utc};
-use rusqlite::{params, Connection, OpenFlags, TransactionBehavior};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
@@ -63,6 +63,11 @@ const MIGRATE_V1: &str = "
     ALTER TABLE events ADD COLUMN size INTEGER;
     CREATE INDEX events_scan_id ON events(scan_id);
     UPDATE schema_version SET version = 2;";
+const CREATE_WATCH_GAPS: &str = "
+    CREATE TABLE IF NOT EXISTS watch_gaps (
+        scan_id INTEGER PRIMARY KEY REFERENCES scans(id),
+        ended_utc TEXT NOT NULL, reason TEXT NOT NULL
+    );";
 const SCAN_FIELDS: &str =
     "started_utc, root, files, errors, skipped, unchanged, modified, created, deleted";
 
@@ -218,6 +223,9 @@ fn migrate(connection: &mut Connection, new: bool) -> io::Result<()> {
             .prepare("SELECT id, scan_id, path, status, old_hash, new_hash, size FROM events")
             .map_err(sql_error)?,
     );
+    transaction
+        .execute_batch(CREATE_WATCH_GAPS)
+        .map_err(sql_error)?;
     transaction.commit().map_err(sql_error)
 }
 
@@ -292,6 +300,39 @@ impl History {
     /// # Errors
     /// Returns an error if any insert or the commit fails.
     pub fn record(&mut self, scan: &Scan, events: &[Event]) -> io::Result<()> {
+        self.record_batch(scan, events, None)
+    }
+
+    pub(crate) fn record_gap(
+        &mut self,
+        scan: &Scan,
+        ended_utc: &str,
+        reason: &str,
+    ) -> io::Result<()> {
+        self.record_batch(scan, &[], Some((ended_utc, reason)))
+    }
+
+    /// Return the end and reason for a monitoring gap identified by its scan ID.
+    ///
+    /// # Errors
+    /// Returns an error when the history query fails.
+    pub fn gap_details(&self, scan_id: i64) -> io::Result<Option<(String, String)>> {
+        self.connection
+            .query_row(
+                "SELECT ended_utc, reason FROM watch_gaps WHERE scan_id = ?1",
+                [scan_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(sql_error)
+    }
+
+    fn record_batch(
+        &mut self,
+        scan: &Scan,
+        events: &[Event],
+        gap: Option<(&str, &str)>,
+    ) -> io::Result<()> {
         let transaction = self.connection.transaction().map_err(sql_error)?;
         transaction
             .execute(
@@ -310,6 +351,20 @@ impl History {
             )
             .map_err(sql_error)?;
         let scan_id = transaction.last_insert_rowid();
+        if let Some((end, reason)) = gap {
+            transaction
+                .execute(
+                    "INSERT INTO watch_gaps (scan_id, ended_utc, reason) VALUES (?1, ?2, ?3)",
+                    params![scan_id, end, reason],
+                )
+                .map_err(sql_error)?;
+            transaction
+                .execute(
+                    "INSERT INTO events (scan_id, path, status) VALUES (?1, ?2, 'MONITORING_GAP')",
+                    params![scan_id, scan.root],
+                )
+                .map_err(sql_error)?;
+        }
         {
             let mut insert = transaction.prepare(
                 "INSERT INTO events (scan_id, path, status, old_hash, new_hash, size) VALUES (?1,?2,?3,?4,?5,?6)",
@@ -338,7 +393,11 @@ impl History {
         let mut statement = self
             .connection
             .prepare(&format!(
-                "SELECT id, {SCAN_FIELDS} FROM scans ORDER BY started_utc DESC, id DESC LIMIT ?1"
+                "SELECT id, {SCAN_FIELDS} FROM scans
+                 ORDER BY COALESCE(
+                     (SELECT ended_utc FROM watch_gaps WHERE scan_id = scans.id),
+                     started_utc
+                 ) DESC, id DESC LIMIT ?1"
             ))
             .map_err(sql_error)?;
         let rows = statement

@@ -65,3 +65,21 @@ temporary provider. The production binary always uses the OS keyring.
 | Migration | Open an encrypted v1 fixture, preserve rows, add nullable event sizes and advance the version to 2. |
 | History ordering and limit | Most recent scans first, explicit database override and exact limit. |
 | Regression | Run the existing 42 tests and confirm legacy JSON verification remains independent of stored events. |
+
+## v0.5 — Real-time monitor
+
+Run `cargo fmt --all`, `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked`, and `cargo build --release --locked`. The CI matrix runs on Windows and Linux. Use synthetic fixtures only.
+
+| Target | Oracle |
+|---|---|
+| Native filesystem events | Assert statuses in logs and the encrypted event table after creation, SHA-256 modification, rename and deletion. |
+| Debounce | Several rapid writes produce exactly one modification. An identical rewrite adds no row. |
+| Periodic scans | A one-second interval emits a full-scan marker and a nonzero file count. CLI `--interval 0` suppresses periodic scans. |
+| Lost root | A renamed root yields a fatal error and a persisted, ordered UTC interval with a reason. |
+| Shutdown | Real SIGINT and SIGTERM on Linux exit zero and commit an event still inside the configured debounce window. Other automated tests exercise cooperative shutdown on both platforms. |
+| Unavailable keyring | Exit 1 before monitoring starts and before a database is created. |
+| Compatibility | Legacy profile defaults, configured filters and the existing encrypted-history and baseline suites. |
+
+For the native Windows smoke test, run `watch` as a desktop user with Credential Manager, change a synthetic file, press Ctrl+C, inspect exit 0 and reopen the same profile with `history`. On Linux repeat with an unlocked desktop Secret Service. Automated successful history tests use temporary keys and do not exercise the desktop keyring.
+
+Run `cargo bench --locked --bench watcher` for startup, the initial SHA-256 inventory and clean shutdown over 100 synthetic 4 KiB files.

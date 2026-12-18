@@ -1,32 +1,20 @@
-# Release gate — not yet executed
+# IntegrityGuard v0.5.0 validation
 
-The available source was the prior hardened v0.1 archive, not a separate verified checkout with Cargo.lock. Applied the two requested v0.1 source fixes only in the accompanying fixed-source archive. Rust/Cargo/rustfmt/Clippy were absent and DNS resolution for static.rust-lang.org and index.crates.io failed. No genuine Cargo.lock or compiler/test results can be supplied. Do not tag either archive as verified until these commands succeed.
+Linux x86_64, Rust 1.100.1. All filesystem tests used synthetic fixtures.
 
-## Stage 1 — fixed v0.1 source archive
+| Check | Result |
+|---|---|
+| `cargo fmt --all` and `cargo fmt --check` | Passed |
+| `cargo clippy --all-targets --locked -- -D warnings` | Passed |
+| `cargo test --locked` | 56 passed, 0 failed. Five ignored entries are child-process entry points used by the integration tests. |
+| `cargo build --release --locked` | Passed |
+| `cargo audit` | Passed with four inherited maintenance advisories. No vulnerability reported after the SQLCipher dependency update. |
+| `cargo deny --locked check` | Passed. The policy records the existing Chrono maintenance advisory and the bundled SQLCipher source package's license exceptions. |
+| `cargo cyclonedx --format json` | Generated the JSON SBOM |
+| `cargo bench --locked --bench watcher -- --quick` | About 4.6 ms for startup, inventory, and stop with 100 synthetic 4 KiB files |
 
-Extract `integrity-guard-v0.1-fixed-source.zip`, enter its root and run on stable Rust:
+The production executable returned exit 1 and did not create a database with an unavailable Linux Secret Service. Integration tests exercised successful encrypted writes using test-only keys and verified clean SIGINT and SIGTERM shutdown. A synthetic schema v2 database created with SQLCipher 4.6.1 was opened through the v0.5 CLI test adapter and retained its scan record. The updated dependency uses SQLCipher 4.20.0 with SQLite 3.54.1.
 
-```sh
-cargo fmt --all
-cargo generate-lockfile
-cargo fmt --check
-cargo clippy --all-targets --locked -- -D warnings
-cargo test --locked
-```
+Cross-check, Clippy and test executable linking succeeded for `x86_64-pc-windows-gnu` with LLVM-MinGW. The Windows test executables require a native runner for runtime validation.
 
-Require 17 tests on Unix (14 on Windows due to the three existing Unix-only tests). Commit Cargo.lock and formatting changes. The two requested fixes are the only source edits in this stage. If any gate fails, stop and fix v0.1 before accepting v0.2.
-
-## Stage 2 — v0.2 candidate
-
-Extract this archive. Carry forward verified v0.1 formatting and the verified v0.1 Cargo.lock, then update the lockfile for the new manifest (do not reuse a stale v0.1 lockfile as a v0.2 lockfile).
-
-```sh
-cargo generate-lockfile
-cargo fmt --all
-cargo fmt --check
-cargo clippy --all-targets --locked -- -D warnings
-cargo test --locked
-cargo build --release --locked
-```
-
-Commit the genuine v0.2 Cargo.lock. Expected tests: 31 on Unix and 27 on Windows, not measured here. Run both OS targets with synthetic fixtures only, and use an unprivileged Unix runner for permission checks. CI requires a committed lockfile and runs audit/SBOM. Do not lower existing lint severity to force a pass. Review actual results before publishing.
+Successful access to a desktop keyring and native Windows execution still require verification. The GitHub Actions workflow includes Windows and Linux runners. The ZIP contains source and a locked dependency set for the release.

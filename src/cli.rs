@@ -16,6 +16,16 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Monitor a configured profile until stopped.
+    Watch {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long, default_value = "default")]
+        profile: String,
+        /// Seconds between full scans (0 disables them). Overrides the profile.
+        #[arg(long)]
+        interval: Option<u64>,
+    },
     /// Recursively scan a user-selected folder.
     Scan {
         #[command(flatten)]
